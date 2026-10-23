@@ -57,6 +57,9 @@ The installed app version appears at the bottom of **Settings**.
   (`Android/data/org.buetow.filebrowser/files/Download`), then open it.
 - **Create** folders and files; **rename**, **copy to**, **move to** and
   **delete**, for one item from its ⋮ menu or for several after a long press.
+  **Select all** in the folder’s ⋮ menu selects all listed files and folders;
+  hidden files are included when **Show hidden files** is enabled. This also
+  works in **On this phone**.
 - **Available offline**: **Make available offline** in the ⋮ menu of a file
   or folder keeps a copy on the device; a folder keeps everything below it,
   subfolders included. Kept items show a check mark. The copies are updated

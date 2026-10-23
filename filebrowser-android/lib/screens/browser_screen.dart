@@ -56,6 +56,8 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
     final perm = session.perm;
     final itemsAsync = ref.watch(folderItemsProvider(_path));
     final items = itemsAsync.valueOrNull ?? const <FileItem>[];
+    void selectAll() =>
+        setState(() => _selected.addAll(items.map((i) => i.path)));
     final offlineListing =
         ref.watch(resourceProvider(_path)).valueOrNull?.offline ?? false;
     final offline = ref.watch(offlineProvider).store;
@@ -84,8 +86,7 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
               IconButton(
                 tooltip: 'Select all',
                 icon: const Icon(Icons.select_all),
-                onPressed: () =>
-                    setState(() => _selected.addAll(items.map((i) => i.path))),
+                onPressed: items.isEmpty ? null : selectAll,
               ),
               if (perm.download)
                 IconButton(
@@ -141,6 +142,7 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
               PopupMenuButton<String>(
                 tooltip: 'More',
                 onSelected: (v) => switch (v) {
+                  'select-all' => selectAll(),
                   'hidden' => ref
                       .read(preferencesProvider.notifier)
                       .setShowHidden(!ref.read(showHiddenProvider)),
@@ -150,6 +152,11 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
                   _ => null,
                 },
                 itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'select-all',
+                    enabled: items.isNotEmpty,
+                    child: const Text('Select all'),
+                  ),
                   CheckedPopupMenuItem(
                     value: 'hidden',
                     checked: ref.watch(showHiddenProvider),

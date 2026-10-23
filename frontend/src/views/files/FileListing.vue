@@ -74,6 +74,12 @@
         />
         <action icon="info" :label="t('buttons.info')" show="info" />
         <action
+          v-if="!layoutStore.loading && fileStore.req?.items.length"
+          icon="select_all"
+          :label="t('buttons.selectAll')"
+          @action="selectAll"
+        />
+        <action
           icon="check_circle"
           :label="t('buttons.selectMultiple')"
           @action="toggleMultipleSelection"
@@ -597,17 +603,15 @@ const keyEvent = (event: KeyboardEvent) => {
       paste(event);
       break;
     case "a":
+    case "A":
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("input, textarea, [contenteditable]") !== null
+      ) {
+        return;
+      }
       event.preventDefault();
-      for (const file of items.value.files) {
-        if (fileStore.selected.indexOf(file.index) === -1) {
-          fileStore.selected.push(file.index);
-        }
-      }
-      for (const dir of items.value.dirs) {
-        if (fileStore.selected.indexOf(dir.index) === -1) {
-          fileStore.selected.push(dir.index);
-        }
-      }
+      selectAll();
       break;
     case "s":
       event.preventDefault();
@@ -965,6 +969,11 @@ const sort = async (by: string) => {
 
 const openSearch = () => {
   layoutStore.showHover("search");
+};
+
+const selectAll = () => {
+  fileStore.selected = fileStore.req?.items.map((item) => item.index) ?? [];
+  layoutStore.closeHovers();
 };
 
 const toggleMultipleSelection = () => {

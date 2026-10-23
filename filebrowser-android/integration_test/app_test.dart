@@ -396,6 +396,15 @@ void main() {
     await tap(tester, find.byType(CheckedPopupMenuItem<String>));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('.hidden'), findsNothing);
+    // Select the current folder directly, including entries below the viewport.
+    final visibleCount =
+        (await admin.fetch('/')).items.where((item) => !item.isHidden).length;
+    await tap(tester, find.byTooltip('More'));
+    await tapText(tester, 'Select all');
+    expect(find.text('$visibleCount selected'), findsOneWidget);
+    await tap(tester, find.byTooltip('Select all'));
+    expect(find.text('$visibleCount selected'), findsOneWidget);
+    await tap(tester, find.byTooltip('Cancel selection'));
     await tap(tester, find.byTooltip('More'));
     await tap(tester, find.byType(CheckedPopupMenuItem<String>));
     await waitFor(tester, find.text('.hidden'));
@@ -1039,6 +1048,13 @@ void main() {
     expect(find.text('Download'), findsOneWidget);
     expect(find.text('Music'), findsOneWidget);
     await screenshot(tester, '9-phone');
+    final phoneCount = (await const LocalFiles().list(phone))
+        .where((item) => !item.isHidden)
+        .length;
+    await tap(tester, find.byTooltip('More'));
+    await tapText(tester, 'Select all');
+    expect(find.text('$phoneCount selected'), findsOneWidget);
+    await tap(tester, find.byTooltip('Cancel selection'));
 
     // -- Managing the phone's files -----------------------------------------
     await tap(tester, find.byTooltip('New folder'));

@@ -129,6 +129,8 @@ class _LocalBrowserScreenState extends ConsumerState<LocalBrowserScreen>
     final session = ref.watch(requireSessionProvider);
     final itemsAsync = ref.watch(localFolderItemsProvider(path));
     final items = itemsAsync.valueOrNull ?? const <FileItem>[];
+    void selectAll() =>
+        setState(() => _selected.addAll(items.map((i) => i.path)));
     final selected = items.where((i) => _selected.contains(i.path)).toList();
     final actions = LocalActions(context);
     final root = rootOf(volumes, path);
@@ -156,8 +158,7 @@ class _LocalBrowserScreenState extends ConsumerState<LocalBrowserScreen>
               IconButton(
                 tooltip: 'Select all',
                 icon: const Icon(Icons.select_all),
-                onPressed: () =>
-                    setState(() => _selected.addAll(items.map((i) => i.path))),
+                onPressed: items.isEmpty ? null : selectAll,
               ),
               if (canUpload)
                 IconButton(
@@ -193,6 +194,7 @@ class _LocalBrowserScreenState extends ConsumerState<LocalBrowserScreen>
               PopupMenuButton<String>(
                 tooltip: 'More',
                 onSelected: (v) => switch (v) {
+                  'select-all' => selectAll(),
                   'hidden' => ref
                       .read(preferencesProvider.notifier)
                       .setShowHidden(!ref.read(showHiddenProvider)),
@@ -207,6 +209,11 @@ class _LocalBrowserScreenState extends ConsumerState<LocalBrowserScreen>
                   _ => null,
                 },
                 itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'select-all',
+                    enabled: items.isNotEmpty,
+                    child: const Text('Select all'),
+                  ),
                   CheckedPopupMenuItem(
                     value: 'hidden',
                     checked: ref.watch(showHiddenProvider),
