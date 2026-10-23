@@ -1,1 +1,1 @@
-Bookmarks: add any file or folder, on the server or on this phone, from its menu and open it with one tap from the menu drawer. Server bookmarks also open their offline copies without a connection.
+Select all files and folders from the folder menu, on the server or on this phone. Hidden files are included when Show hidden files is enabled.

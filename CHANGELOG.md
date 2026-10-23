@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [2.63.25](https://github.com/snonux/filebrowser/releases/tag/v2.63.25) (2026-10-23)
+
+### Features
+
+* Add a Select all action for the current folder in the desktop and mobile web UI.
+* Keep Ctrl+A and Cmd+A available for text selection in input fields.
+
 ## [2.63.24](https://github.com/snonux/filebrowser/releases/tag/v2.63.24) (2026-10-11)
 
 ### Bug Fixes
