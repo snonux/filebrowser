@@ -173,8 +173,8 @@
     >
       <i class="material-icons">chevron_right</i>
     </button>
-    <link rel="prefetch" :href="previousRaw" />
-    <link rel="prefetch" :href="nextRaw" />
+    <link v-if="previousRaw" rel="prefetch" :href="previousRaw" />
+    <link v-if="nextRaw" rel="prefetch" :href="nextRaw" />
   </div>
 </template>
 
@@ -438,6 +438,10 @@ const updatePreview = async () => {
 
   previousLink.value = "";
   nextLink.value = "";
+  // Clear the prefetch hints too, or the first and last item kept
+  // prefetching the neighbour of the item shown before.
+  previousRaw.value = "";
+  nextRaw.value = "";
   if (listing.value) {
     for (let i = 0; i < listing.value.length; i++) {
       if (listing.value[i].name !== name.value) {

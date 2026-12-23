@@ -38,10 +38,15 @@ List<FileItem> sortItems(
     List<FileItem> items, SortField field, bool ascending, bool showHidden) {
   final visible =
       showHidden ? [...items] : items.where((i) => !i.isHidden).toList();
+  // Lowercase each name once rather than twice per comparison: a large
+  // folder made thousands of throwaway strings on every sort.
+  final names = field == SortField.name
+      ? {for (final i in visible) i: i.name.toLowerCase()}
+      : const <FileItem, String>{};
   int compare(FileItem a, FileItem b) {
     if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
     final c = switch (field) {
-      SortField.name => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      SortField.name => names[a]!.compareTo(names[b]!),
       SortField.size => a.size.compareTo(b.size),
       SortField.modified => a.modified.compareTo(b.modified),
     };
@@ -55,8 +60,11 @@ List<FileItem> sortItems(
 /// The folder's entries, sorted and filtered for display.
 final folderItemsProvider = Provider.autoDispose
     .family<AsyncValue<List<FileItem>>, String>((ref, path) {
-  final prefs = ref.watch(preferencesProvider);
+  // Only the sort settings: other preference changes need no new sort.
+  final (field, ascending) = ref
+      .watch(preferencesProvider.select((p) => (p.sortField, p.sortAscending)));
   final showHidden = ref.watch(showHiddenProvider);
-  return ref.watch(resourceProvider(path)).whenData((r) =>
-      sortItems(r.items, prefs.sortField, prefs.sortAscending, showHidden));
+  return ref
+      .watch(resourceProvider(path))
+      .whenData((r) => sortItems(r.items, field, ascending, showHidden));
 });

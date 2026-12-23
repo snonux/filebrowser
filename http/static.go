@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/filebrowser/filebrowser/v2/auth"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -21,7 +22,30 @@ import (
 	"github.com/filebrowser/filebrowser/v2/version"
 )
 
-func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys fs.FS, file, contentType string) (int, error) {
+// staticTemplate parses a page template from the embedded assets once, on
+// first use, instead of on every page load.
+type staticTemplate struct {
+	fSys fs.FS
+	file string
+
+	once sync.Once
+	tmpl *template.Template
+	err  error
+}
+
+func (t *staticTemplate) get() (*template.Template, error) {
+	t.once.Do(func() {
+		fileContents, err := fs.ReadFile(t.fSys, t.file)
+		if err != nil {
+			t.err = err
+			return
+		}
+		t.tmpl, t.err = template.New("index").Delims("[{[", "]}]").Parse(string(fileContents))
+	})
+	return t.tmpl, t.err
+}
+
+func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, page *staticTemplate, contentType string) (int, error) {
 	w.Header().Set("Content-Type", contentType)
 
 	auther, err := d.store.Auth.Get(d.settings.AuthMethod)
@@ -87,14 +111,13 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 
 	data["Json"] = template.JS(strings.ReplaceAll(string(b), `'`, `\'`))
 
-	fileContents, err := fs.ReadFile(fSys, file)
+	index, err := page.get()
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return http.StatusNotFound, err
 		}
 		return http.StatusInternalServerError, err
 	}
-	index := template.Must(template.New("index").Delims("[{[", "]}]").Parse(string(fileContents)))
 	err = index.Execute(w, data)
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -104,6 +127,9 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 }
 
 func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs fs.FS) (index, static http.Handler) {
+	indexPage := &staticTemplate{fSys: assetsFs, file: "public/index.html"}
+	fileServer := http.FileServer(http.FS(assetsFs))
+
 	index = handle(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		if r.Method != http.MethodGet {
 			return http.StatusNotFound, nil
@@ -111,7 +137,7 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 
 		w.Header().Set("x-xss-protection", "1; mode=block")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		return handleWithStaticData(w, r, d, assetsFs, "public/index.html", "text/html; charset=utf-8")
+		return handleWithStaticData(w, r, d, indexPage, "text/html; charset=utf-8")
 	}, "", store, server)
 
 	static = handle(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
@@ -124,7 +150,13 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 		}
 
 		const maxAge = 86400 // 1 day
-		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%v", maxAge))
+		if strings.HasPrefix(r.URL.Path, "assets/") {
+			// Vite puts a content hash in every name under assets/, so a
+			// name never changes meaning and browsers need not revalidate.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%v", maxAge))
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 
 		if d.settings.Branding.Files != "" {
@@ -143,21 +175,31 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 			}
 		}
 
-		if !strings.HasSuffix(r.URL.Path, ".js") {
-			http.FileServer(http.FS(assetsFs)).ServeHTTP(w, r)
+		var contentType string
+		switch {
+		case strings.HasSuffix(r.URL.Path, ".js"):
+			contentType = "application/javascript; charset=utf-8"
+		case strings.HasSuffix(r.URL.Path, ".css"):
+			contentType = "text/css; charset=utf-8"
+		default:
+			fileServer.ServeHTTP(w, r)
 			return 0, nil
 		}
 
 		f, err := assetsFs.Open(r.URL.Path + ".gz")
 		if err != nil {
-			return http.StatusNotFound, err
+			// The build only keeps a .gz where it is smaller than the file,
+			// so small chunks (each language, for one) have none: serve them
+			// as they are instead of answering 404.
+			fileServer.ServeHTTP(w, r)
+			return 0, nil
 		}
 		defer func(closeResource func() error) { _ = closeResource() }(f.Close) // Best-effort resource cleanup.
 
-		acceptEncoding := r.Header.Get("Accept-Encoding")
-		if strings.Contains(acceptEncoding, "gzip") {
+		w.Header().Add("Vary", "Accept-Encoding")
+		if acceptsGzip(r) {
 			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Content-Type", contentType)
 
 			if _, err := io.Copy(w, f); err != nil {
 				return http.StatusInternalServerError, err
@@ -169,7 +211,7 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 			}
 			defer func(closeResource func() error) { _ = closeResource() }(gzReader.Close) // Best-effort resource cleanup.
 
-			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Content-Type", contentType)
 
 			if _, err := io.Copy(w, gzReader); err != nil {
 				return http.StatusInternalServerError, err

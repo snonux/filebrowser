@@ -29,7 +29,7 @@ import (
 
 var (
 	reSubDirs = regexp.MustCompile("(?i)^sub(s|titles)$")
-	reSubExts = regexp.MustCompile("(?i)(.vtt|.srt|.ass|.ssa)$")
+	reSubExts = regexp.MustCompile(`(?i)\.(vtt|srt|ass|ssa)$`)
 )
 
 // FileInfo describes a file.
@@ -50,7 +50,11 @@ type FileInfo struct {
 	Checksums  map[string]string `json:"checksums,omitempty"`
 	Token      string            `json:"token,omitempty"`
 	currentDir []os.FileInfo     `json:"-"`
-	Resolution *ImageResolution  `json:"resolution,omitempty"`
+	// subsDirs caches the entries of subtitle folders read while building
+	// one listing, so every video in a folder does not re-read them.
+	subsDirs   map[string][]os.FileInfo `json:"-"`
+	lowerName  string                   `json:"-"`
+	Resolution *ImageResolution         `json:"resolution,omitempty"`
 }
 
 // FileOptions are the options when getting a file info.
@@ -353,7 +357,7 @@ func (i *FileInfo) detectSubtitles() {
 	ext := filepath.Ext(i.Path)
 
 	// detect multiple languages. Base*.vtt
-	parentDir := strings.TrimRight(i.Path, i.Name)
+	parentDir := path.Dir(i.Path)
 	var dir []os.FileInfo
 	if len(i.currentDir) > 0 {
 		dir = i.currentDir
@@ -380,7 +384,7 @@ func (i *FileInfo) detectSubtitles() {
 }
 
 func (i *FileInfo) loadSubtitles(subsPath, baseName string, recursive bool) {
-	dir, err := afero.ReadDir(i.Fs, subsPath)
+	dir, err := i.readSubsDir(subsPath)
 	if err == nil {
 		for _, f := range dir {
 			if isSubtitleMatch(f, "") {
@@ -391,6 +395,23 @@ func (i *FileInfo) loadSubtitles(subsPath, baseName string, recursive bool) {
 			}
 		}
 	}
+}
+
+// readSubsDir reads a subtitle folder, reusing the entries already read for
+// another video of the same listing.
+func (i *FileInfo) readSubsDir(dirPath string) ([]os.FileInfo, error) {
+	if i.subsDirs == nil {
+		return afero.ReadDir(i.Fs, dirPath)
+	}
+	if dir, ok := i.subsDirs[dirPath]; ok {
+		return dir, nil
+	}
+	dir, err := afero.ReadDir(i.Fs, dirPath)
+	if err != nil {
+		return nil, err
+	}
+	i.subsDirs[dirPath] = dir
+	return dir, nil
 }
 
 func IsSupportedSubtitle(fileName string) bool {
@@ -413,10 +434,11 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 	}
 
 	listing := &Listing{
-		Items:    []*FileInfo{},
+		Items:    make([]*FileInfo, 0, len(dir)),
 		NumDirs:  0,
 		NumFiles: 0,
 	}
+	subsDirs := map[string][]os.FileInfo{}
 
 	for _, f := range dir {
 		name := f.Name()
@@ -457,17 +479,7 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 			Extension:  filepath.Ext(name),
 			Path:       fPath,
 			currentDir: dir,
-		}
-
-		// Only regular files are decoded: a named pipe called "x.png" would
-		// block the listing on open.
-		if file.Mode.IsRegular() && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
-			resolution, err := calculateImageResolution(file.Fs, file.Path)
-			if err != nil {
-				log.Printf("Error calculating resolution for image %s: %v", file.Path, err)
-			} else {
-				file.Resolution = resolution
-			}
+			subsDirs:   subsDirs,
 		}
 
 		if file.IsDir {
@@ -478,12 +490,17 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 			if isInvalidLink {
 				file.Type = "invalid_link"
 			} else {
+				// detectType decodes the image header for the resolution
+				// itself, and only for regular files: a named pipe called
+				// "x.png" would block the listing on open.
 				err := file.detectType(true, false, readHeader, calcImgRes)
 				if err != nil {
 					return err
 				}
 			}
 		}
+		file.currentDir = nil
+		file.subsDirs = nil
 
 		listing.Items = append(listing.Items, file)
 	}

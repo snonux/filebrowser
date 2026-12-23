@@ -1,14 +1,17 @@
 package fbhttp
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	gopath "path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	libErrors "github.com/filebrowser/filebrowser/v2/errors"
 	imgErrors "github.com/filebrowser/filebrowser/v2/img"
@@ -56,7 +59,16 @@ func cleanSeparators(name, sep string) string {
 	return gopath.Clean(name)
 }
 
-func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, error) {
+// minGzipJSON is the smallest JSON answer worth compressing: below about one
+// network packet, gzip saves nothing.
+const minGzipJSON = 1400
+
+var gzipWriters = sync.Pool{New: func() any {
+	zw, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+	return zw
+}}
+
+func renderJSON(w http.ResponseWriter, r *http.Request, data interface{}) (int, error) {
 	marsh, err := json.Marshal(data)
 
 	if err != nil {
@@ -64,6 +76,11 @@ func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, 
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	// Listings of large folders are hundreds of kilobytes of very repetitive
+	// JSON; compressed they shrink about tenfold.
+	if r != nil && len(marsh) >= minGzipJSON && acceptsGzip(r) {
+		return writeGzip(w, marsh)
+	}
 	if _, err := w.Write(marsh); err != nil {
 		// The status line is already on the wire, so there is no error status
 		// left to send: a failed write here means the client hung up. Report it
@@ -71,6 +88,37 @@ func renderJSON(w http.ResponseWriter, _ *http.Request, data interface{}) (int, 
 		return 0, err
 	}
 
+	return 0, nil
+}
+
+// acceptsGzip reports whether the client takes a gzip-encoded answer.
+func acceptsGzip(r *http.Request) bool {
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+			continue
+		}
+		q := strings.ReplaceAll(strings.TrimSpace(params), " ", "")
+		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
+	}
+	return false
+}
+
+func writeGzip(w http.ResponseWriter, body []byte) (int, error) {
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Add("Vary", "Accept-Encoding")
+	w.Header().Del("Content-Length")
+
+	zw := gzipWriters.Get().(*gzip.Writer)
+	defer gzipWriters.Put(zw)
+	zw.Reset(w)
+	if _, err := zw.Write(body); err != nil {
+		// As in renderJSON: the status line is already out.
+		return 0, err
+	}
+	if err := zw.Close(); err != nil {
+		return 0, err
+	}
 	return 0, nil
 }
 

@@ -59,12 +59,11 @@ func Search(ctx context.Context,
 		}
 
 		if len(search.Terms) > 0 {
+			_, fileName := path.Split(fPath)
+			if !search.CaseSensitive {
+				fileName = strings.ToLower(fileName)
+			}
 			for _, term := range search.Terms {
-				_, fileName := path.Split(fPath)
-				if !search.CaseSensitive {
-					fileName = strings.ToLower(fileName)
-					term = strings.ToLower(term)
-				}
 				if strings.Contains(fileName, term) {
 					return found(relativePath, f)
 				}

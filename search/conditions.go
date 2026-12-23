@@ -97,6 +97,8 @@ func parseSearch(value string) *searchOptions {
 		return opts
 	}
 
-	opts.Terms = strings.Split(value, " ")
+	// Fields, not Split: two spaces in a row made an empty term, and every
+	// name contains the empty string, so the search matched everything.
+	opts.Terms = strings.Fields(value)
 	return opts
 }

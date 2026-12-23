@@ -362,8 +362,10 @@ class FileBrowserApi {
       _call(() async {
         final urls = {_shareApi(path, isDir: isDir), _api('share', path)};
         final byHash = <String, ShareLink>{};
-        for (final url in urls) {
-          final res = await _dio.get<List<dynamic>>(url);
+        // Both spellings at once, not one after the other.
+        final answers =
+            await Future.wait(urls.map((url) => _dio.get<List<dynamic>>(url)));
+        for (final res in answers) {
           for (final link in _shareLinks(res.data)) {
             byHash[link.hash] = link;
           }
