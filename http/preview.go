@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/gorilla/mux"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/img"
@@ -100,7 +102,7 @@ func handleImagePreview(
 		return errToStatus(err), err
 	}
 	if !ok {
-		resizedImage, err = createPreview(r.Context(), imgSvc, fileCache, file, previewSize)
+		resizedImage, err = sharedPreview(r.Context(), cacheKey, imgSvc, fileCache, file, previewSize)
 		if err != nil {
 			return errToStatus(err), err
 		}
@@ -110,6 +112,28 @@ func handleImagePreview(
 	http.ServeContent(w, r, file.Name, file.ModTime, bytes.NewReader(resizedImage))
 
 	return 0, nil
+}
+
+// previewFlights merges concurrent requests for the same preview, such as a
+// gallery and its prefetch asking for one image at once, into one resize.
+var previewFlights singleflight.Group
+
+func sharedPreview(ctx context.Context, cacheKey string, imgSvc ImgService, fileCache FileCache,
+	file *files.FileInfo, previewSize PreviewSize) ([]byte, error) {
+	for {
+		v, err, _ := previewFlights.Do(cacheKey, func() (interface{}, error) {
+			return createPreview(ctx, imgSvc, fileCache, file, previewSize)
+		})
+		// The resize ran under another request's context. If that request
+		// went away, try again under our own instead of failing with it.
+		if err != nil && ctx.Err() == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return v.([]byte), nil
+	}
 }
 
 func createPreview(ctx context.Context, imgSvc ImgService, fileCache FileCache,
@@ -146,7 +170,7 @@ func createPreview(ctx context.Context, imgSvc ImgService, fileCache FileCache,
 
 	cacheKey := previewCacheKey(file, previewSize)
 	if err := fileCache.Store(ctx, cacheKey, buf.Bytes()); err != nil {
-		fmt.Printf("failed to cache resized image: %v", err)
+		log.Printf("failed to cache resized image: %v", err)
 	}
 
 	return buf.Bytes(), nil

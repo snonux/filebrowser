@@ -14,7 +14,7 @@ const plugins = [
     // defaults already drop IE support
     targets: ["defaults"],
   }),
-  compression({ include: /\.js$/, deleteOriginalAssets: false }),
+  compression({ include: /\.(js|css)$/, deleteOriginalAssets: false }),
 ];
 
 const resolve = {
@@ -52,13 +52,22 @@ export default defineConfig(({ command }) => {
             index: path.resolve(__dirname, "./public/index.html"),
           },
           output: {
+            // Go's embed leaves out files whose names start with "_", and
+            // vue-i18n names each language chunk "_intlify-i18n-<n>", so
+            // those languages answered 404. Never start a chunk name with "_".
+            chunkFileNames: (chunk) =>
+              `assets/${chunk.name.replace(/^_+/, "")}-[hash].js`,
             manualChunks: (id) => {
-              // bundle dayjs files in a single chunk
-              // this avoids having small files for each locale
+              // Locales (dayjs/locale/*, src/i18n/*.json) are left out of
+              // these chunks on purpose: each is its own small file, fetched
+              // only when that language is picked.
+              if (id.includes("/locale/") || id.includes("/src/i18n/")) {
+                return;
+              }
               if (id.includes("dayjs/")) {
                 return "dayjs";
-                // bundle i18n in a separate chunk
-              } else if (id.includes("i18n/")) {
+              } else if (id.includes("node_modules") && id.includes("i18n")) {
+                // vue-i18n and @intlify in a separate chunk
                 return "i18n";
               }
             },

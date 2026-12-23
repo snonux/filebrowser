@@ -21,6 +21,9 @@ export const useFileStore = defineStore("file", {
   }),
   getters: {
     selectedCount: (state) => state.selected.length,
+    // A set for membership tests: every listing item asks whether it is
+    // selected, and indexOf on the array made that quadratic.
+    selectedSet: (state) => new Set(state.selected),
     // route: () => {
     //   const routerStore = useRouterStore();
     //   return routerStore.router.currentRoute;
@@ -39,17 +42,17 @@ export const useFileStore = defineStore("file", {
       this.multiple = !this.multiple;
     },
     updateRequest(value: Resource | null) {
-      const selectedItems = this.selected.map((i) => this.req?.items[i]);
+      const selectedUrls = new Set(
+        this.selected.map((i) => this.req?.items[i]?.url)
+      );
       this.oldReq = this.req;
       this.req = value;
 
       this.selected = [];
 
-      if (!this.req?.items) return;
+      if (!this.req?.items || selectedUrls.size === 0) return;
       this.selected = this.req.items
-        .filter((item) =>
-          selectedItems.some((rItem) => rItem?.url === item.url)
-        )
+        .filter((item) => selectedUrls.has(item.url))
         .map((item) => item.index);
     },
     removeSelected(value: any) {

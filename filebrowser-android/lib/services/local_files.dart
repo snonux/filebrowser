@@ -34,19 +34,27 @@ class LocalFiles {
   /// file name. Broken links and entries that vanish while listing are
   /// left out.
   Future<List<FileItem>> list(String dir) async {
+    final entities = await Directory(dir).list(followLinks: false).toList();
+    // Stat the entries concurrently: one at a time, a camera folder with
+    // thousands of photos took seconds to open. The listing already says
+    // which entries are links, which saves a second call per entry.
     final items = <FileItem>[];
-    await for (final entity in Directory(dir).list(followLinks: false)) {
-      final item = await stat(entity.path);
-      if (item != null) items.add(item);
+    const batch = 64;
+    for (var i = 0; i < entities.length; i += batch) {
+      final part = entities.skip(i).take(batch);
+      final stats =
+          await Future.wait(part.map((e) => stat(e.path, isLink: e is Link)));
+      items.addAll(stats.whereType<FileItem>());
     }
     return items;
   }
 
-  /// [path] as a [FileItem], or null when it does not exist.
-  Future<FileItem?> stat(String path) async {
+  /// [path] as a [FileItem], or null when it does not exist. [isLink] skips
+  /// the check when the caller already knows.
+  Future<FileItem?> stat(String path, {bool? isLink}) async {
     final info = await FileStat.stat(path);
-    final isLink = await FileSystemEntity.isLink(path);
     if (info.type == FileSystemEntityType.notFound) return null;
+    isLink ??= await FileSystemEntity.isLink(path);
     final isDir = info.type == FileSystemEntityType.directory;
     final name = baseName(path);
     return FileItem(
@@ -183,11 +191,11 @@ class LocalFiles {
 
   /// The server's type names (`image`, `video`, `audio`, `pdf`, `text`,
   /// `blob`), guessed from [name]'s extension.
-  static String typeOf(String name) {
-    final ext = _extension(name).replaceFirst('.', '');
-    for (final entry in _types.entries) {
-      if (entry.value.contains(ext)) return entry.key;
-    }
-    return 'blob';
-  }
+  static final _typeByExtension = {
+    for (final entry in _types.entries)
+      for (final ext in entry.value) ext: entry.key,
+  };
+
+  static String typeOf(String name) =>
+      _typeByExtension[_extension(name).replaceFirst('.', '')] ?? 'blob';
 }

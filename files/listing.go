@@ -17,6 +17,10 @@ type Listing struct {
 
 // ApplySort applies the sort order using .Order and .Sort
 func (l Listing) ApplySort() {
+	if l.Sorting.By != "size" && l.Sorting.By != "modified" {
+		l.sortKeys()
+	}
+
 	// Check '.Order' to know how to sort
 	if !l.Sorting.Asc {
 		switch l.Sorting.By {
@@ -45,6 +49,20 @@ func (l Listing) ApplySort() {
 	}
 }
 
+// sortKeys lowercases every name once, instead of twice per comparison.
+func (l Listing) sortKeys() {
+	for _, item := range l.Items {
+		item.lowerName = strings.ToLower(item.Name)
+	}
+}
+
+func (i *FileInfo) sortName() string {
+	if i.lowerName == "" && i.Name != "" {
+		return strings.ToLower(i.Name)
+	}
+	return i.lowerName
+}
+
 // Implement sorting for Listing
 type byName Listing
 type bySize Listing
@@ -69,7 +87,7 @@ func (l byName) Less(i, j int) bool {
 		return !l.Sorting.Asc
 	}
 
-	return natural.Less(strings.ToLower(l.Items[j].Name), strings.ToLower(l.Items[i].Name))
+	return natural.Less(l.Items[j].sortName(), l.Items[i].sortName())
 }
 
 // By Size

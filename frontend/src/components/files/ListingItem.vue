@@ -87,9 +87,7 @@ const layoutStore = useLayoutStore();
 const singleClick = computed(
   () => !props.readOnly && authStore.user?.singleClick
 );
-const isSelected = computed(
-  () => fileStore.selected.indexOf(props.index) !== -1
-);
+const isSelected = computed(() => fileStore.selectedSet.has(props.index));
 const isDraggable = computed(
   () => !props.readOnly && authStore.user?.perm.rename
 );
@@ -97,13 +95,9 @@ const isDraggable = computed(
 const canDrop = computed(() => {
   if (!props.isDir || props.readOnly) return false;
 
-  for (const i of fileStore.selected) {
-    if (fileStore.req?.items[i].url === props.url) {
-      return false;
-    }
-  }
-
-  return true;
+  // The item's own index is its place in req.items, so a dropped-on folder
+  // that is itself selected is found without walking the selection.
+  return !isSelected.value;
 });
 
 const thumbnailUrl = computed(() => {
@@ -307,10 +301,15 @@ const click = (event: Event | KeyboardEvent) => {
       la = fileStore.selected[0] - 1;
     }
 
+    // Add the range in one assignment: pushing one index at a time
+    // re-rendered the listing for every item in it.
+    const selected = new Set(fileStore.selected);
+    const added: number[] = [];
     for (; fi <= la; fi++) {
-      if (fileStore.selected.indexOf(fi) == -1) {
-        fileStore.selected.push(fi);
-      }
+      if (!selected.has(fi)) added.push(fi);
+    }
+    if (added.length > 0) {
+      fileStore.selected = [...fileStore.selected, ...added];
     }
 
     return;

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/afero"
@@ -18,6 +19,13 @@ import (
 // dereference a symlink at the OS layer (open, stat, lstat, chmod, …).
 type ScopedFs struct {
 	base *afero.BasePathFs
+
+	// rootOnce resolves the scope's root once per filesystem. A ScopedFs is
+	// built for each request, and without this every operation re-resolved
+	// the same root, one lstat per path component, before its own check.
+	rootOnce sync.Once
+	root     string
+	rootErr  error
 }
 
 var (
@@ -87,7 +95,10 @@ func (s *ScopedFs) guard(name string) error {
 // lexically inside the scope but points outside it from being followed for
 // reads, writes, or shares.
 func (s *ScopedFs) within(p string) (bool, error) {
-	root, err := filepath.EvalSymlinks(afero.FullBaseFsPath(s.base, "/"))
+	s.rootOnce.Do(func() {
+		s.root, s.rootErr = filepath.EvalSymlinks(afero.FullBaseFsPath(s.base, "/"))
+	})
+	root, err := s.root, s.rootErr
 	if err != nil {
 		return false, err
 	}

@@ -44,6 +44,11 @@ class OfflineStore {
   final Directory root;
 
   final Set<String> _pins = {};
+
+  /// When the index was last written during a sync. Writing the whole index
+  /// after every downloaded file made syncing a big folder quadratic.
+  DateTime _savedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _saveEvery = Duration(seconds: 2);
   final Map<String, OfflineEntry> _entries = {};
   int _next = 0;
 
@@ -84,6 +89,7 @@ class OfflineStore {
     final temp = File('${_indexFile.path}.tmp');
     await temp.writeAsString(json, flush: true);
     await temp.rename(_indexFile.path);
+    _savedAt = DateTime.now();
   }
 
   /// The pinned paths, sorted.
@@ -374,7 +380,9 @@ class OfflineStore {
     }
     await part.rename(target.path);
     _entries[item.path] = OfflineEntry(item, local: local);
-    await _save();
+    // sync() writes the index when each pin is done; in between, write it
+    // now and then so a crash loses at most a few seconds of downloads.
+    if (DateTime.now().difference(_savedAt) >= _saveEvery) await _save();
     onChange?.call();
   }
 }

@@ -15,7 +15,9 @@ import (
 const searchPingInterval = 5
 
 var searchHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
-	response := make(chan map[string]interface{})
+	// Buffered so the walk is not held up by each network write, and so the
+	// writer can tell when it has caught up and should flush.
+	response := make(chan map[string]interface{}, 64)
 	ctx, cancel := context.WithCancelCause(r.Context())
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -39,6 +41,16 @@ var searchHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *dat
 			case <-ctx.Done():
 				return
 			}
+			// Restart the heartbeat after every write. A timer only fires
+			// once, so without this a long search with no hits went silent
+			// after the first ping.
+			if !timeout.Stop() {
+				select {
+				case <-timeout.C:
+				default:
+				}
+			}
+			timeout.Reset(searchPingInterval * time.Second)
 			if err != nil {
 				cancel(err)
 				return
@@ -50,6 +62,11 @@ var searchHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *dat
 			if err != nil {
 				cancel(err)
 				return
+			}
+			// Flush once the queued hits are written, not after each one:
+			// a search with thousands of hits otherwise sends a packet per hit.
+			if len(response) > 0 {
+				continue
 			}
 			if flusher, ok := w.(http.Flusher); ok {
 				flusher.Flush()

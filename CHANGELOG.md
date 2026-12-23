@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## Unreleased
+
+### Performance
+
+* Compress JSON answers (folder listings, search, shares) with gzip when the client accepts it; a 300-file listing shrinks from 54 kB to 2 kB.
+* Resolve the scope root once per request instead of on every filesystem call and every rule check.
+* Stop reading text files into memory for checksum and raw-text requests, and stream the raw text instead of buffering it.
+* Decode image headers once per file in public share listings, and read subtitle folders once per listing instead of once per video.
+* Merge concurrent requests for the same thumbnail into one resize.
+* Parse the index page template once instead of on every page load; serve precompressed stylesheets and cache hashed assets as immutable.
+* Web UI: load only the chosen language and its date locale instead of all 33 (about 140 kB less gzipped JavaScript on first load); make selecting many items and shift-click ranges linear instead of quadratic.
+
+### Bug Fixes
+
+* Keep sending search heartbeats during long searches; only the first one was sent.
+* Ignore repeated spaces in search queries, which made every file match.
+* Match subtitle extensions only after a dot (`movie.srt`, not `moviesrt`).
+* Web UI: pick Swedish, Belgian Dutch, Catalan and Persian from the browser language; Swedish and Belgian Dutch never loaded before.
+* Web UI: stop prefetching the previous neighbour on the first or last item of a gallery.
+
 ## [2.63.25](https://github.com/snonux/filebrowser/releases/tag/v2.63.25) (2026-10-23)
 
 ### Features

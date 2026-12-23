@@ -23,6 +23,9 @@ import (
 )
 
 var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	encoding := r.Header.Get("X-Encoding")
+	checksum := r.URL.Query().Get("checksum")
+
 	file, err := files.NewFileInfo(&files.FileOptions{
 		Fs:         d.user.Fs,
 		Path:       r.URL.Path,
@@ -30,13 +33,14 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		Expand:     true,
 		ReadHeader: d.server.TypeDetectionByHeader,
 		Checker:    d,
-		Content:    d.user.Perm.Download,
+		// The raw (X-Encoding) and checksum answers never send the text in
+		// the JSON, so do not read up to 10 MB into memory for them.
+		Content: d.user.Perm.Download && encoding != "true" && checksum == "",
 	})
 	if err != nil {
 		return errToStatus(err), err
 	}
 
-	encoding := r.Header.Get("X-Encoding")
 	if file.IsDir {
 		file.Sorting = d.user.Sorting
 		file.ApplySort()
@@ -55,18 +59,13 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		}
 		defer func(closeResource func() error) { _ = closeResource() }(f.Close) // Read-only handle cleanup.
 
-		data, err := io.ReadAll(f)
-		if err != nil {
-			return http.StatusInternalServerError, err
-		}
-
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.WriteHeader(http.StatusOK)
-		_, err = w.Write(data)
+		_, err = io.Copy(w, f)
 		return 0, err
 	}
 
-	if checksum := r.URL.Query().Get("checksum"); checksum != "" {
+	if checksum != "" {
 		if !d.user.Perm.Download {
 			return http.StatusAccepted, nil
 		}

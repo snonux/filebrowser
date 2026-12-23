@@ -66,6 +66,8 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
     final current = images[_index.clamp(0, images.length - 1)];
     final api = session.api;
     final offline = ref.watch(offlineProvider).store;
+    final media = MediaQuery.of(context);
+    final decodeSize = media.size * media.devicePixelRatio * 2;
     Widget failed(_, __, ___) =>
         const Text('Image unavailable', style: TextStyle(color: Colors.white));
     return Scaffold(
@@ -108,8 +110,15 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
           maxScale: 6,
           child: Center(
             child: switch (offline?.localFile(images[i].path)) {
-              final copy? =>
-                Image.file(copy, fit: BoxFit.contain, errorBuilder: failed),
+              final copy? => Image(
+                  // A phone photo is decoded to twice the screen's size,
+                  // enough to zoom in, instead of its full 12+ megapixels.
+                  image: ResizeImage(FileImage(copy),
+                      width: decodeSize.width.round(),
+                      height: decodeSize.height.round(),
+                      policy: ResizeImagePolicy.fit),
+                  fit: BoxFit.contain,
+                  errorBuilder: failed),
               null => Image.network(
                   api.previewUrl(images[i].path, 'big',
                       modified: images[i].modified),

@@ -9,7 +9,7 @@ import type {
 } from "vue-toastification/dist/types/types";
 import createPinia from "@/stores";
 import router from "@/router";
-import i18n, { isRtl } from "@/i18n";
+import i18n, { detectLocale, isRtl, setLocale } from "@/i18n";
 import App from "@/App.vue";
 import { configureApplicationApiAuth } from "@/utils/api-auth";
 import CustomToast from "@/components/CustomToast.vue";
@@ -105,4 +105,8 @@ app.provide("$showError", (error: Error | string, displayReport = true) => {
   );
 });
 
-router.isReady().then(() => app.mount("#app"));
+// Fetch the browser's language before the first render, so the login page
+// does not flash in English. A signed-in user's own choice replaces it.
+const localeReady = setLocale(detectLocale());
+
+Promise.all([router.isReady(), localeReady]).then(() => app.mount("#app"));

@@ -23,10 +23,12 @@ final localListingProvider = FutureProvider.autoDispose
 /// A phone folder's entries, sorted and filtered like the server's.
 final localFolderItemsProvider = Provider.autoDispose
     .family<AsyncValue<List<FileItem>>, String>((ref, path) {
-  final prefs = ref.watch(preferencesProvider);
+  final (field, ascending) = ref
+      .watch(preferencesProvider.select((p) => (p.sortField, p.sortAscending)));
   final showHidden = ref.watch(showHiddenProvider);
-  return ref.watch(localListingProvider(path)).whenData((items) =>
-      sortItems(items, prefs.sortField, prefs.sortAscending, showHidden));
+  return ref
+      .watch(localListingProvider(path))
+      .whenData((items) => sortItems(items, field, ascending, showHidden));
 });
 
 /// The volume [path] is on, or null when it is on none of [roots].

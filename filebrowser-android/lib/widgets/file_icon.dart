@@ -49,6 +49,9 @@ class FileIcon extends StatelessWidget {
               headers: api.authHeaders,
               width: 40,
               height: 40,
+              // Decode the 256 px thumbnail at the size it is shown, not
+              // full size: a scrolled photo folder kept hundreds in memory.
+              cacheWidth: 120,
               fit: BoxFit.cover,
               // SVGs and broken images have no raster thumbnail; show the
               // icon.

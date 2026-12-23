@@ -42,6 +42,12 @@ type data struct {
 	// rules are written for. Empty for regular requests, where the user's
 	// filesystem is rooted at the scope itself.
 	scopeRoot string
+
+	// resolvedRoot caches the symlink-free form of rootFor, the scope root
+	// of this request; rule checks on a listing would otherwise resolve it
+	// once per entry.
+	rootFor      string
+	resolvedRoot string
 }
 
 // Check implements rules.Checker.
@@ -108,12 +114,8 @@ func (d *data) resolvedRulePath(path string) (string, bool) {
 		return "", false
 	}
 
-	root := d.scopeRoot
-	if root == "" {
-		root = afero.FullBaseFsPath(base, "/")
-	}
-	root, err := filepath.EvalSymlinks(root)
-	if err != nil {
+	root, ok := d.evalScopeRoot(base)
+	if !ok {
 		return "", false
 	}
 
@@ -128,6 +130,24 @@ func (d *data) resolvedRulePath(path string) (string, bool) {
 	}
 
 	return slashClean(rel), true
+}
+
+// evalScopeRoot returns the scope root with symbolic links resolved, computed
+// once per request.
+func (d *data) evalScopeRoot(base *afero.BasePathFs) (string, bool) {
+	root := d.scopeRoot
+	if root == "" {
+		root = afero.FullBaseFsPath(base, "/")
+	}
+	if d.resolvedRoot != "" && d.rootFor == root {
+		return d.resolvedRoot, true
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	d.rootFor, d.resolvedRoot = root, resolved
+	return resolved, true
 }
 
 // rulePath canonicalizes path into the form the rules are written in.
