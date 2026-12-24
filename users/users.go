@@ -104,8 +104,10 @@ func (u *User) Validate(fields ...string) error {
 				u.Commands = []string{}
 			}
 		case "Sorting":
+			// No field means that no order was ever chosen. Set the direction
+			// as well, because its zero value would list names from Z to A.
 			if u.Sorting.By == "" {
-				u.Sorting.By = "name"
+				u.Sorting = files.Sorting{By: "name", Asc: true}
 			}
 		case "Rules":
 			if u.Rules == nil {

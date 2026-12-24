@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
@@ -100,6 +101,26 @@ func newHookAuth(store *mockUserStore, s *settings.Settings, srv *settings.Serve
 		Server:   srv,
 		Cred:     hookCred{Username: username, Password: "a-strong-password"},
 		Fields:   hookFields{Values: fields},
+	}
+}
+
+// user.sorting.asc always means ascending. A hook that only picks a field gets
+// its usual direction, like the --sorting.by flag.
+func TestHookUserSorting(t *testing.T) {
+	for _, tc := range []struct {
+		fields map[string]string
+		want   files.Sorting
+	}{
+		{map[string]string{}, files.Sorting{By: "name", Asc: true}},
+		{map[string]string{"user.sorting.asc": "false"}, files.Sorting{By: "name", Asc: false}},
+		{map[string]string{"user.sorting.by": "modified"}, files.Sorting{By: "modified", Asc: false}},
+		{map[string]string{"user.sorting.by": "modified", "user.sorting.asc": "true"}, files.Sorting{By: "modified", Asc: true}},
+	} {
+		a := &HookAuth{Fields: hookFields{Values: tc.fields}}
+		u := a.GetUser(&users.User{Sorting: files.Sorting{By: "name", Asc: true}})
+		if u.Sorting != tc.want {
+			t.Errorf("%v: got %+v, want %+v", tc.fields, u.Sorting, tc.want)
+		}
 	}
 }
 

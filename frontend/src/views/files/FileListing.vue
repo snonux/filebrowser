@@ -445,8 +445,9 @@ const files = computed((): Resource[] => {
   return items.value.files.slice(0, _showLimit);
 });
 
+// Up means A to Z here. The size and date icons point down when ascending.
 const nameIcon = computed(() => {
-  if (nameSorted.value && !ascOrdered.value) {
+  if (nameSorted.value && ascOrdered.value) {
     return "arrow_upward";
   }
 
@@ -941,7 +942,8 @@ const sort = async (by: string) => {
   let asc = false;
 
   if (by === "name") {
-    if (nameIcon.value === "arrow_upward") {
+    // Anything but A to Z, including another sorted column, turns into A to Z.
+    if (nameIcon.value === "arrow_downward") {
       asc = true;
     }
   } else if (by === "size") {

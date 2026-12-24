@@ -83,7 +83,7 @@ func addUserFlags(flags *pflag.FlagSet) {
 	flags.Bool("perm.share", true, "share perm for users")
 	flags.Bool("perm.download", true, "download perm for users")
 	flags.String("sorting.by", "name", "sorting mode (name, size or modified)")
-	flags.Bool("sorting.asc", false, "sorting by ascending order")
+	flags.Bool("sorting.asc", false, "sorting by ascending order (the default for names)")
 	flags.Bool("lockPassword", false, "lock password")
 	flags.StringSlice("commands", nil, "a list of the commands a user can execute")
 	flags.String("scope", ".", "scope for users")
@@ -112,6 +112,7 @@ func getAndParseViewMode(flags *pflag.FlagSet) (users.ViewMode, error) {
 
 func getUserDefaults(flags *pflag.FlagSet, defaults *settings.UserDefaults, all bool) error {
 	errs := []error{}
+	previous := defaults.Sorting
 
 	visit := func(flag *pflag.Flag) {
 		var err error
@@ -165,6 +166,11 @@ func getUserDefaults(flags *pflag.FlagSet, defaults *settings.UserDefaults, all 
 		flags.VisitAll(visit)
 	} else {
 		flags.Visit(visit)
+	}
+
+	// The false of an unset flag is not a request for descending names.
+	if !flags.Changed("sorting.asc") {
+		defaults.Sorting = previous.SortBy(defaults.Sorting.By)
 	}
 
 	return errors.Join(errs...)

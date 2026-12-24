@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
-	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
@@ -191,10 +190,9 @@ func (a *HookAuth) GetUser(d *users.User) *users.User {
 	user.ViewMode = users.ViewMode(a.Fields.GetString("user.viewMode", string(d.ViewMode)))
 	user.SingleClick = a.Fields.GetBoolean("user.singleClick", d.SingleClick)
 	user.RedirectAfterCopyMove = a.Fields.GetBoolean("user.redirectAfterCopyMove", d.RedirectAfterCopyMove)
-	user.Sorting = files.Sorting{
-		Asc: a.Fields.GetBoolean("user.sorting.asc", d.Sorting.Asc),
-		By:  a.Fields.GetString("user.sorting.by", d.Sorting.By),
-	}
+	// A field without a direction gets its usual one, not the default's.
+	user.Sorting = d.Sorting.SortBy(a.Fields.GetString("user.sorting.by", d.Sorting.By))
+	user.Sorting.Asc = a.Fields.GetBoolean("user.sorting.asc", user.Sorting.Asc)
 	user.Commands = a.Fields.GetArray("user.commands", d.Commands)
 	user.DateFormat = a.Fields.GetBoolean("user.dateFormat", d.DateFormat)
 	user.HideDotfiles = a.Fields.GetBoolean("user.hideDotfiles", d.HideDotfiles)

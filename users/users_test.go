@@ -53,7 +53,7 @@ func TestValidateDefaultsWithoutFilesystem(t *testing.T) {
 	if u.Fs != nil {
 		t.Fatal("validation initialized a filesystem")
 	}
-	if u.ViewMode != ListViewMode || u.Sorting.By != "name" || u.Commands == nil || u.Rules == nil {
+	if u.ViewMode != ListViewMode || u.Sorting != (files.Sorting{By: "name", Asc: true}) || u.Commands == nil || u.Rules == nil {
 		t.Fatalf("missing defaults: %+v", u)
 	}
 }

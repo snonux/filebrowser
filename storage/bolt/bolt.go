@@ -10,14 +10,15 @@ import (
 	"github.com/filebrowser/filebrowser/v2/users"
 )
 
-// NewStorage creates a storage.Storage based on Bolt DB.
+// NewStorage creates a storage.Storage based on Bolt DB. It migrates data
+// stored by older versions first.
 func NewStorage(db *storm.DB) (*storage.Storage, error) {
 	userStore := users.NewStorage(usersBackend{db: db})
 	shareStore := share.NewStorage(shareBackend{db: db})
 	settingsStore := settings.NewStorage(settingsBackend{db: db})
 	authStore := auth.NewStorage(authBackend{db: db}, userStore)
 
-	err := save(db, "version", 2)
+	err := migrate(db)
 	if err != nil {
 		return nil, err
 	}

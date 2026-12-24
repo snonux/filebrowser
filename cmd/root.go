@@ -25,6 +25,7 @@ import (
 
 	"github.com/filebrowser/filebrowser/v2/auth"
 	"github.com/filebrowser/filebrowser/v2/diskcache"
+	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/frontend"
 	fbhttp "github.com/filebrowser/filebrowser/v2/http"
 	"github.com/filebrowser/filebrowser/v2/img"
@@ -438,6 +439,8 @@ func quickSetup(v *viper.Viper, s *storage.Storage) error {
 			SingleClick:           false,
 			RedirectAfterCopyMove: true,
 			AceEditorTheme:        v.GetString("defaults.aceEditorTheme"),
+			// The same order that "config init" starts with.
+			Sorting: files.Sorting{By: "name", Asc: true},
 			Perm: users.Permissions{
 				Admin:    false,
 				Execute:  true,

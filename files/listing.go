@@ -15,13 +15,14 @@ type Listing struct {
 	Sorting  Sorting     `json:"sorting"`
 }
 
-// ApplySort applies the sort order using .Order and .Sort
+// ApplySort sorts the items by .Sorting.By: ascending when .Sorting.Asc is set,
+// descending otherwise.
 func (l Listing) ApplySort() {
 	if l.Sorting.By != "size" && l.Sorting.By != "modified" {
 		l.sortKeys()
 	}
 
-	// Check '.Order' to know how to sort
+	// Every Less below is ascending, so descending is its reverse.
 	if !l.Sorting.Asc {
 		switch l.Sorting.By {
 		case "name":
@@ -79,6 +80,8 @@ func (l byName) Swap(i, j int) {
 
 // Treat upper and lower case equally
 func (l byName) Less(i, j int) bool {
+	// Directories come first in both directions. ApplySort reverses this
+	// comparison for a descending sort, so the answer has to follow Asc.
 	if l.Items[i].IsDir && !l.Items[j].IsDir {
 		return l.Sorting.Asc
 	}
@@ -87,7 +90,7 @@ func (l byName) Less(i, j int) bool {
 		return !l.Sorting.Asc
 	}
 
-	return natural.Less(l.Items[j].sortName(), l.Items[i].sortName())
+	return natural.Less(l.Items[i].sortName(), l.Items[j].sortName())
 }
 
 // By Size
