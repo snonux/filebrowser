@@ -54,6 +54,8 @@ func MoveFileWithFallback(afs afero.Fs, src, dst string, fileMode, dirMode fs.Fi
 		}
 		return err
 	}
+	// Copy succeeds only after every destination file was closed without error,
+	// so the source is no longer the only good copy.
 	if err := afs.RemoveAll(src); err != nil {
 		return err
 	}
@@ -61,7 +63,7 @@ func MoveFileWithFallback(afs afero.Fs, src, dst string, fileMode, dirMode fs.Fi
 }
 
 // CopyFile copies a file from source to dest and returns
-// an error if any.
+// an error if any, including one reported only when closing dest.
 func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) error {
 	if filepath.Clean(source) == filepath.Clean(dest) {
 		return ErrSameFile
@@ -90,7 +92,22 @@ func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) 
 	if err != nil {
 		return err
 	}
-	defer func() { _ = dst.Close() }()
+	return copyAndClose(afs, src, dst, dest, info)
+}
+
+// copyAndClose replaces the content and mode of dst, opened from the path dest,
+// with those of src, described by info. It always closes dst and reports a
+// failure to do so: NFS, FUSE or quotas may accept every write and only then
+// reveal that the data was not stored, and a move deletes the source as soon as
+// the copy succeeds.
+func copyAndClose(afs afero.Fs, src, dst afero.File, dest string, info fs.FileInfo) (err error) {
+	defer func() {
+		// An earlier error wins and is not joined with this one, because the
+		// HTTP status mapping uses os.IsPermission, which ignores joined errors.
+		if closeErr := dst.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 	dstInfo, err := dst.Stat()
 	if err != nil {
 		return err

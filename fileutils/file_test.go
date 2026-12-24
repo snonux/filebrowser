@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/filebrowser/filebrowser/v2/files"
@@ -13,6 +14,32 @@ import (
 type failingRenameFs struct{ afero.Fs }
 
 func (f failingRenameFs) Rename(_, _ string) error { return os.ErrInvalid }
+
+type failingChmodFs struct{ afero.Fs }
+
+func (f failingChmodFs) Chmod(string, os.FileMode) error { return os.ErrPermission }
+
+// closeErrorFs accepts every write and fails destinations only on Close, where
+// NFS, FUSE or quotas may first report that the data was never stored.
+type closeErrorFs struct {
+	afero.Fs
+	err error
+}
+
+type closeErrorFile struct {
+	afero.File
+	err error
+}
+
+func (f closeErrorFs) OpenFile(name string, flag int, mode os.FileMode) (afero.File, error) {
+	file, err := f.Fs.OpenFile(name, flag, mode)
+	if err != nil {
+		return nil, err
+	}
+	return closeErrorFile{File: file, err: f.err}, nil
+}
+
+func (f closeErrorFile) Close() error { return errors.Join(f.File.Close(), f.err) }
 
 // aliasOnOpenFs replaces a distinct destination after any path identity check.
 // The copy must check the opened handles before truncating either file.
@@ -183,6 +210,48 @@ func TestMoveFileFallbackCopiesDistinctFile(t *testing.T) {
 	}
 	if _, err := afs.Stat("/source"); !os.IsNotExist(err) {
 		t.Fatalf("source not removed: %v", err)
+	}
+}
+
+// A destination that fails only on close may be incomplete, so the move must
+// fail and keep the source, which is then the only good copy.
+func TestMoveFileFallbackCloseErrorKeepsSource(t *testing.T) {
+	for kind, source := range map[string]string{"file": "/old", "directory": "/old/child"} {
+		t.Run(kind, func(t *testing.T) {
+			base := files.NewScopedFs(afero.NewOsFs(), t.TempDir())
+			if err := base.MkdirAll(filepath.Dir(source), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := afero.WriteFile(base, source, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			closeErr := errors.New("writeback failed")
+			afs := failingRenameFs{Fs: closeErrorFs{Fs: base, err: closeErr}}
+			err := MoveFile(afs, "/old", "/new", 0o600, 0o755)
+			// CopyDir reports child errors as text only, so compare messages.
+			if err == nil || !strings.Contains(err.Error(), closeErr.Error()) {
+				t.Errorf("move = %v, want %v", err, closeErr)
+			}
+			if data, err := afero.ReadFile(base, source); err != nil || string(data) != "keep" {
+				t.Errorf("source lost: content=%q err=%v", data, err)
+			}
+			if _, err := base.Stat("/new"); kind == "file" && !os.IsNotExist(err) {
+				t.Errorf("incomplete destination kept: %v", err)
+			}
+		})
+	}
+}
+
+// An earlier failure outranks the close error and stays unwrapped: the HTTP
+// status mapping uses os.IsPermission, which does not look into joined errors.
+func TestCopyFileCloseErrorKeepsEarlierError(t *testing.T) {
+	base := afero.NewMemMapFs()
+	if err := afero.WriteFile(base, "/source", []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	afs := failingChmodFs{Fs: closeErrorFs{Fs: base, err: errors.New("writeback failed")}}
+	if err := CopyFile(afs, "/source", "/dest", 0o600, 0o755); !os.IsPermission(err) {
+		t.Fatalf("copy = %v, want the earlier permission error", err)
 	}
 }
 
