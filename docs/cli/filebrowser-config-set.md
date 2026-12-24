@@ -66,7 +66,7 @@ filebrowser config set [flags]
   -s, --signup                           allow users to signup
       --singleClick                      use single clicks only
       --socket string                    socket to listen to (cannot be used with address, port, cert nor key flags)
-      --sorting.asc                      sorting by ascending order
+      --sorting.asc                      sorting by ascending order (the default for names)
       --sorting.by string                sorting mode (name, size or modified) (default "name")
       --tokenExpirationTime string       user session timeout (default "2h")
       --tus.chunkSize uint               the tus chunk size (default 10485760)

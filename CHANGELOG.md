@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
-## Unreleased
+## [2.63.26](https://github.com/snonux/filebrowser/releases/tag/v2.63.26) (2026-12-24)
 
 ### Performance
 
@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file. See [commit
 
 ### Bug Fixes
 
+* Keep the source if a move fails to close the destination.
+* Put numbered filenames in natural order when sorting by name. Existing databases migrate once to keep their visible order. Clients that specify ascending name order now get A to Z. Reapply the direction if you previously requested ascending order to get Z to A. Check name sorting after importing older exports.
 * Keep sending search heartbeats during long searches; only the first one was sent.
 * Ignore repeated spaces in search queries, which made every file match.
 * Match subtitle extensions only after a dot (`movie.srt`, not `moviesrt`).

@@ -31,7 +31,7 @@ filebrowser users add <username> <password> [flags]
       --redirectAfterCopyMove   redirect to destination after copy/move
       --scope string            scope for users (default ".")
       --singleClick             use single clicks only
-      --sorting.asc             sorting by ascending order
+      --sorting.asc             sorting by ascending order (the default for names)
       --sorting.by string       sorting mode (name, size or modified) (default "name")
       --viewMode string         view mode for users (default "list")
 ```
